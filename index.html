@@ -88,6 +88,10 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:600;min-height:32px}
 .ntfh h2{font-size:21px;color:var(--bad)}.ntfc.warn .ntfh h2{color:var(--warn)}
 .ntfb{padding:6px 20px 4px}.ntfb ol{padding-left:20px;margin:6px 0 10px}.ntfb li{margin-bottom:8px}
 .ntff{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:10px 20px 18px}
+.alt td{vertical-align:middle}.alt button{min-height:34px;padding:4px 12px;font-size:14px}
+.altbox{border:1px solid var(--brand);background:var(--brandbg);border-radius:10px;padding:12px 14px;margin-top:10px}
+.altbox button{min-height:30px;padding:2px 10px;font-size:13px;margin-left:4px}
+.altbox h4{margin:10px 0 4px;font:600 15px Archivo,sans-serif;color:var(--brand2)}.altbox h4:first-child{margin-top:0}
 .inl{margin-top:8px;border-left:4px solid var(--bad);background:var(--badbg);padding:8px 12px;border-radius:6px;font-size:14px}
 .inl button{min-height:32px;padding:4px 10px;font-size:14px;margin-top:6px}
 .tmap{height:min(66vh,600px);min-height:380px;border-radius:10px;border:1px solid var(--line);background:#dfe9ee}
@@ -453,7 +457,7 @@ function intensity(o){
   const jb=JB[sz]||[1,2];if(jb[0])o.flags.push(`Jarak bebas samping minimum ${jb[0]} m dan jarak bebas belakang minimum ${jb[1]} m.`);
   if(z[5]&&jenis==='baru'&&!$('mbr').checked)ck('Luas kaveling',`≥ ${z[5]} m²`,lp==null?null:fmt(lp)+' m²',lp!=null&&lp>=z[5]);
   if(o.codes.includes('T2'))ck('Luas lantai kegiatan (T2)',`≤ 50% total lantai (${lt?fmt(lt*0.5):'–'} m²)`,lk==null?null:fmt(lk)+' m²',lk!=null&&lt!=null&&lk<=lt*0.5);
-  o.tbMax=tbMax;o.kdb=kdb;o.klb=klb;o.ltMax=ltMax;
+  o.tbMax=tbMax;o.kdb=kdb;o.klb=klb;o.ltMax=ltMax;o.kdh=z[4];o.kav=z[5];o.vals={lp,ldb,lt,lk,lh,jl,tb,gsb};
 }
 function verdictOf(o){
   if(o.status==='X')return{c:'bad',s:'X',t:'Tidak diizinkan'};
@@ -545,6 +549,7 @@ function render(){
   {const ip=progFor(main.sz,p.blk),all=IP.filter(i=>inBlk(i,p.blk)).length;
    h+=`<div class="sec"><h3>${main.kk||main.status!=='X'?(main.kk?'5':'4'):'3'}. Indikasi program di lokasi ini</h3><p>${ip.length?`${ip.length} program pada sub-zona ${esc(main.sz)} di Blok ${esc(p.blk)}:`:`Tidak ada program khusus sub-zona ${esc(main.sz)} di Blok ${esc(p.blk)}.`} <a href="#indikasi" data-blk="${esc(p.blk)}" class="goip">Lihat seluruh ${all} program di Blok ${esc(p.blk)}</a></p>`+
    (ip.length?`<table class="ip stack"><thead><tr><th>Uraian</th><th>Pelaksana (Kab.)</th><th>Waktu</th></tr></thead><tbody>${ip.map(ipRow).join('')}</tbody></table>`:'')+'</div>'}
+  SOL=solutions(main);if(SOL)h+=`<div class="sec"><h3>Alternatif solusi</h3><div class="altbox">${solHtml(SOL,false)}</div></div>`;
   h+=`<div class="sec"><h3>Kesimpulan</h3><ol>${L.map(l=>`<li>${esc(l)}</li>`).join('')}</ol></div>`;
   sh.innerHTML=h;
   notify(R);
@@ -668,10 +673,74 @@ function openNtf(e,part){
   $('ntfT').textContent=e.judul;
   $('ntfS').textContent=e.sub+(part?` · bagian persil ${fmt(part.g.pct)}%`:'');
   $('ntfB').innerHTML=`<p style="margin:4px 0"><b>Mengapa?</b></p><ol>${e.alasan.map(a=>`<li>${a}</li>`).join('')}</ol>`+(e.saran.length?`<p style="margin:4px 0"><b>Yang dapat dilakukan</b></p><ul>${e.saran.map(a=>`<li>${a}</li>`).join('')}</ul>`:'')+
-    '<p class="note">Ini hasil simulasi berdasarkan RDTR, bukan keputusan KKPR.</p>';
+    (SOL?`<div class="altbox"><p style="margin:0 0 4px"><b>Alternatif solusi</b></p>${solHtml(SOL,true)}</div>`:'')+'<p class="note">Ini hasil simulasi berdasarkan RDTR, bukan keputusan KKPR.</p>';
   $('ntf').hidden=false;$('ntfX').focus();
 }
 const closeNtf=()=>{$('ntf').hidden=true};
+
+// ---------- alternatif solusi
+const REP=pola.map(f=>{const b=f.b;let pt=null;for(let n=4;n<=24&&!pt;n*=2)for(let i=1;i<n&&!pt;i++)for(let j=1;j<n&&!pt;j++){const x=b[0]+i*(b[2]-b[0])/n,y=b[1]+j*(b[3]-b[1])/n;if(pipMP(x,y,f.g))pt=[x,y]}return{f,pt}}).filter(r=>r.pt);
+const ARAH=['utara','timur laut','timur','tenggara','selatan','barat daya','barat','barat laut'];
+function bearing(a,b){const [x1,y1]=P(a[0],a[1]),[x2,y2]=P(b[0],b[1]);const d=(Math.atan2(x2-x1,y2-y1)*180/Math.PI+360)%360;return ARAH[Math.round(d/45)%8]}
+function parcelCenter(){return parcel.type==='pt'?parcel.c:parcel.ring.reduce((s,c)=>[s[0]+c[0]/parcel.ring.length,s[1]+c[1]/parcel.ring.length],[0,0])}
+function altLocations(n=3){
+  const c=parcelCenter(),[cx,cy]=P(c[0],c[1]),col=i=>IT.vals[act[2][i]],out=[],seen=new Set();
+  const cand=REP.filter(r=>col(IT.cols.indexOf(r.f.p.sz))!=='X').map(r=>{const [x,y]=P(r.pt[0],r.pt[1]);return{r,d:Math.hypot(x-cx,y-cy)}}).sort((a,b)=>a.d-b.d);
+  for(const {r,d} of cand){
+    if(out.length>=n)break;
+    const key=r.f.p.sz+'|'+r.f.p.blk;if(seen.has(key))continue;
+    const nz=noiseAt(r.pt[0],r.pt[1]);
+    const g={p:r.f.p,kz:kkAt(r.pt[0],r.pt[1]),nt:nz?nz.t:0,nz,pt:r.pt,cnt:1,pct:100};
+    const o=evalGroup(g,false),v=verdictOf(o);
+    if(v.c==='bad'||d<5)continue;
+    seen.add(key);out.push({o,v,d,pt:r.pt,arah:bearing(c,r.pt)});
+  }
+  return out;
+}
+function altActivities(o,n=5){
+  const col=IT.cols.indexOf(o.sz),d2=String(act[0]).slice(0,2),ok=[];
+  for(const r of IT.rows){if(r===act||IT.vals[r[2][col]]==='X')continue;if(String(r[0]).slice(0,2)!==d2)continue;
+    const save=act;act=r;const e=evalGroup(o.g,false),v=verdictOf(e);act=save;if(v.c!=='bad')ok.push({r,s:IT.vals[r[2][col]]});if(ok.length>=n)break}
+  return ok;
+}
+function planFixes(o){
+  const f=[],v=o.vals||{},J=o.J;if(!o.checks)return f;
+  for(const c of o.checks){if(c.ok!==false)continue;
+    if(c.label==='KDB')f.push(`Kurangi luas dasar bangunan menjadi paling luas <b>${fmt(v.lp*o.kdb/100)} m²</b> (KDB ${fmt(o.kdb,1)}% × luas persil ${fmt(v.lp)} m²).`);
+    else if(c.label==='KLB')f.push(`Kurangi total luas lantai menjadi paling luas <b>${fmt(v.lp*o.klb)} m²</b> (KLB ${fmt(o.klb,2)} × luas persil).`);
+    else if(c.label==='KDH')f.push(`Sediakan area hijau paling sedikit <b>${fmt(Math.ceil(v.lp*o.kdh/100))} m²</b> (KDH ${o.kdh}%).`);
+    else if(c.label==='Jumlah lantai')f.push(`Kurangi jumlah lantai menjadi paling banyak <b>${o.ltMax} lantai</b>.`);
+    else if(c.label==='Tinggi bangunan')f.push(`Turunkan tinggi bangunan menjadi paling tinggi <b>${fmt(o.tbMax,1)} m</b>.`);
+    else if(c.label==='GSB')f.push(`Mundurkan bangunan sehingga jarak dari jalan (GSB) paling sedikit <b>${J.gsb} m</b>.`);
+    else if(c.label==='Luas kaveling')f.push(`Gabungkan persil hingga paling sedikit <b>${o.kav} m²</b>, atau ajukan sebagai program rumah MBR/kaveling yang telah ada.`);
+    else if(/T2/.test(c.label))f.push(`Batasi luas lantai untuk kegiatan ini paling luas <b>${fmt(v.lt*0.5)} m²</b> (50% total lantai).`);
+  }
+  return f;
+}
+function solutions(o){
+  const v=verdictOf(o);if(v.c==='ok'||v.t==='Diizinkan dengan syarat')return null;
+  const S={loc:[],acts:[],plan:[],jenis:[]};
+  if(v.c==='bad'){S.loc=altLocations(3);if(o.status==='X'||o.nblock)S.acts=altActivities(o);
+    if(o.block&&/^T5/.test(o.block)&&$('jenis').value==='baru')S.jenis.push('Ajukan sebagai <b>perubahan bangunan eksisting tanpa penambahan</b> luas lantai, jumlah lantai, maupun unit, bila di persil sudah ada bangunan.');
+    if(o.block&&/^T5/.test(o.block)&&$('jenis').value==='eks')S.jenis.push('Batalkan rencana penambahan luas lantai, jumlah lantai, atau unit; perubahan tanpa penambahan dapat diproses.');
+    if(o.sz in ZBUILD)S.jenis.push('Bila kegiatan tidak memerlukan bangunan, ubah jenis permohonan menjadi <b>pemanfaatan lahan tanpa bangunan</b>.')}
+  else S.plan=planFixes(o);
+  return S;
+}
+function solHtml(S,compact){
+  if(!S)return'';let h='';
+  if(S.plan.length)h+=`<h4>Penyesuaian rencana bangunan</h4><ul>${S.plan.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+  if(S.jenis.length)h+=`<h4>Ubah jenis permohonan</h4><ul>${S.jenis.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+  if(S.loc.length)h+=`<h4>Lokasi alternatif terdekat</h4>`+(compact?`<ul>${S.loc.map((l,i)=>`<li>${esc(SZ[l.o.sz][0])} (${esc(l.o.sz)}), Blok ${esc(l.o.g.p.blk)}, Desa ${esc(l.o.g.p.des)} — ± ${fmt(l.d)} m ke arah ${l.arah}: <b>${esc(l.v.t)}</b>${l.o.codes.length?' ('+esc(l.o.codes.join(', '))+')':''} <button class="goalt" data-i="${i}">Tampilkan</button></li>`).join('')}</ul>`
+    :`<table class="alt stack"><thead><tr><th>Sub-zona</th><th>Lokasi</th><th>Jarak</th><th>Status</th><th></th></tr></thead><tbody>${S.loc.map((l,i)=>`<tr><td>${esc(SZ[l.o.sz][0])} (${esc(l.o.sz)})</td><td>Blok ${esc(l.o.g.p.blk)}, Desa ${esc(l.o.g.p.des)}${l.o.g.kz?' · '+esc(l.o.g.kz):''}${l.o.g.nt?' · bising '+l.o.g.nt:''}</td><td class="n">± ${fmt(l.d)} m ke ${l.arah}</td><td><b>${esc(l.v.t)}</b>${l.o.codes.length?'<br><span class="note">'+esc(l.o.codes.join(', '))+'</span>':''}</td><td><button class="goalt" data-i="${i}">Tampilkan</button></td></tr>`).join('')}</tbody></table>`);
+  if(S.acts.length)h+=`<h4>Kegiatan alternatif di lokasi ini</h4><ul>${S.acts.map(a=>`<li>${esc(a.r[1])} <span class="kbli">(KBLI ${esc(a.r[0])}: ${esc(a.s)})</span> <button class="useact" data-k="${esc(a.r[0])}">Pakai</button></li>`).join('')}</ul>`;
+  if(!h)h='<p class="note">Tidak ditemukan alternatif di dalam WP untuk kegiatan ini.</p>';
+  return h;
+}
+let SOL=null;
+function goAlt(i){const l=SOL&&SOL.loc[i];if(!l)return;$('ntf').hidden=true;setPoint(l.pt[0],l.pt[1]);if(map)map.setView([l.pt[1],l.pt[0]],16);$('map').scrollIntoView({behavior:'smooth'})}
+function useAct(k){const i=IT.rows.findIndex(r=>r[0]===k);if(i>=0){$('ntf').hidden=true;pick(i)}}
+document.addEventListener('click',e=>{const a=e.target.closest('.goalt');if(a)goAlt(+a.dataset.i);const u=e.target.closest('.useact');if(u)useAct(u.dataset.k)});
 function o_intmsg(m){return m.intMissing?'Ketentuan intensitas untuk sub-zona ini belum tercantum di tabel intensitas — pemeriksaan KDB/KLB/KDH/tinggi belum dapat dilakukan.':'Sub-zona ini tidak memiliki ketentuan intensitas bangunan.'}
 function altZones(){return IT.cols.map((c,i)=>[c,IT.vals[act[2][i]]]).filter(x=>x[1]!=='X').map(x=>`${x[0]} (${x[1]})`).join(', ')}
 function coordText(){if(!parcel)return'';const c=parcel.type==='pt'?parcel.c:parcel.ring.reduce((s,c)=>[s[0]+c[0]/parcel.ring.length,s[1]+c[1]/parcel.ring.length],[0,0]);
@@ -985,6 +1054,10 @@ async function makePDF(){
    if(ip.length)table([{h:'No.',w:.08},{h:'Uraian program',w:.6},{h:'Pelaksana (Kab.)',w:.2},{h:'Waktu',w:.12}],ip.map(i=>[i.no,i.u,i.pl[2]||i.pl[0]||'-',tlText(i.t)]));
    else para(`Tidak ada program khusus sub-zona ${main.sz} di Blok ${p.blk}.`);
    para(`Seluruh indikasi program di Blok ${p.blk}: ${IP.filter(i=>inBlk(i,p.blk)).length} program (lihat menu Indikasi Program).`,{size:8.5,color:'#555555'})}
+  if(SOL){const strip=t=>t.replace(/<[^>]+>/g,'');head(nextL()+'. ALTERNATIF SOLUSI');
+    SOL.plan.forEach(x=>para('• '+strip(x)));SOL.jenis.forEach(x=>para('• '+strip(x)));
+    if(SOL.loc.length){para('Lokasi alternatif terdekat:',{bold:true});table([{h:'Sub-zona',w:.28},{h:'Lokasi',w:.3},{h:'Jarak',w:.17},{h:'Status',w:.25}],SOL.loc.map(l=>[`${SZ[l.o.sz][0]} (${l.o.sz})`,`Blok ${l.o.g.p.blk}, Desa ${l.o.g.p.des}; ${l.pt[1].toFixed(5)}, ${l.pt[0].toFixed(5)}`,`± ${fmt(l.d)} m ke ${l.arah}`,{t:l.v.t+(l.o.codes.length?' ('+l.o.codes.join(', ')+')':''),b:true}]))}
+    if(SOL.acts.length)para('Kegiatan alternatif di lokasi ini: '+SOL.acts.map(a=>`${a.r[1]} (KBLI ${a.r[0]}: ${a.s})`).join('; ')+'.',{size:9})}
   head(nextL()+'. KESIMPULAN');
   L.forEach((l,i)=>{const ls=wrap(l,9.5,i===L.length-1,CW-18);need(ls.length*13);d.t(M,y,(i+1)+'.',{size:9.5,bold:i===L.length-1});ls.forEach(ln=>{d.t(M+16,y,ln,{size:9.5,bold:i===L.length-1});y+=12.8})});
   y+=8;need(54);d.rect(M,y,CW,46,'#f7f7f5','#999999',.5);
